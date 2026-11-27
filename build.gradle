@@ -20,7 +20,6 @@ repositories {
         name 'Xander Maven'
         url 'https://maven.isxander.dev/releases'
     }
-    maven { url = "https://api.modrinth.com/maven" }
 }
 
 dependencies {
@@ -30,7 +29,6 @@ dependencies {
 
     implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
     implementation "dev.isxander:yet-another-config-lib:${project.yacl_version}"
-    implementation "maven.modrinth:timelesslib:${project.timelesslib_version}"
 }
 
 minecraftCompat {
@@ -49,7 +47,6 @@ publishMods {
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
         requires("yacl")
         requires("modmenu")
-        requires("timelesslib")
         minecraftVersions.add("26.3")
     }
 
@@ -58,7 +55,7 @@ publishMods {
         accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
         clientRequired = true
         serverRequired = false
-        requires("yacl", "modmenu", "timelesslib")
+        requires("yacl", "modmenu")
         minecraftVersions.add("26.3")
     }
 }

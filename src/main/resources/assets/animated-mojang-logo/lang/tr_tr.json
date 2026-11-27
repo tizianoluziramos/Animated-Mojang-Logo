@@ -11,7 +11,7 @@
   "config.animated-mojang-logo.only_play_once": "Yalnızca Bir Kez Oynat",
   "config.animated-mojang-logo.only_play_once.desc": "Etkinleştirilirse animasyon oyun başlatılırken yalnızca bir kez oynatılır.",
   "config.animated-mojang-logo.hold_seconds": "Bekleme Süresi (saniye)",
-  "config.animated-mojang-logo.hold_seconds.desc": "Logonun ana menüye geçmeden önce ekranda ne kadar süre kalacağı.",
+  "config.animated-mojang-logo.hold_seconds.desc": "Oyun yüklenirken tamamlanmış logonun ne kadar süre görüneceği.",
   "config.animated-mojang-logo.background": "Arka Plan",
   "config.animated-mojang-logo.bar": "İlerleme Çubuğu",
   "config.animated-mojang-logo.bar_background": "Çubuk Arka Planı",

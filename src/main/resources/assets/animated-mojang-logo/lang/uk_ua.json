@@ -11,7 +11,7 @@
   "config.animated-mojang-logo.only_play_once": "Відтворити лише один раз",
   "config.animated-mojang-logo.only_play_once.desc": "Якщо увімкнено, анімація відтворюватиметься лише один раз під час запуску гри.",
   "config.animated-mojang-logo.hold_seconds": "Час відображення (сек.)",
-  "config.animated-mojang-logo.hold_seconds.desc": "Як довго логотип залишається на екрані перед переходом до головного меню.",
+  "config.animated-mojang-logo.hold_seconds.desc": "Як довго готовий логотип залишається видимим під час завантаження гри.",
   "config.animated-mojang-logo.background": "Фон",
   "config.animated-mojang-logo.bar": "Смуга завантаження",
   "config.animated-mojang-logo.bar_background": "Фон смуги",

@@ -3,168 +3,207 @@ package com.bouncingelf10.amj.internal;
 import com.bouncingelf10.amj.AnimatedMojangLogoClient;
 import com.bouncingelf10.amj.config.ModConfig;
 import com.bouncingelf10.amj.sound.ModSounds;
-import dev.bouncingelf10.timelesslib.TimelessLibClient;
-import dev.bouncingelf10.timelesslib.api.animation.AnimationTimeline;
-import dev.bouncingelf10.timelesslib.api.clock.TimeSources;
-import dev.bouncingelf10.timelesslib.api.time.Duration;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.systems.SamplerCache;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureContents;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.ARGB;
-import org.joml.Vector3f;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 
-public class MojangAnimFrameManager {
-    public static final AnimationTimeline timeline = TimelessLibClient.animations().createTimeline(Identifier.fromNamespaceAndPath(AnimatedMojangLogoClient.MOD_ID, "mojang_logo"))
-            .setTimeSource(TimeSources.REAL_TIME);
-    public static boolean hasStarted = false;
-    public static boolean hasFinished = false;
-    public static boolean framesPreloaded = false;
-    public static float opacityLogo = 0;
-    public static float opacityStudios = 0;
-    public static int frame = 0;
-    public static int preloadIndex = 0;
+import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
-    public static final float FADE_IN = 0.3f;
+public final class MojangAnimFrameManager implements AutoCloseable {
+    private static final int FRAME_COUNT = 79;
+    private static final int FPS = 25;
+    private static final long LOGO_FADE_IN_MS = 300;
+    private static final long ANIMATION_MS = FRAME_COUNT * 1000L / FPS;
+    private static final long STUDIOS_FADE_START_MS = ANIMATION_MS + 200;
+    private static final long STUDIOS_FADE_MS = 400;
+    private static final long LOGO_FADE_OUT_MS = 150;
+    private static final float LOGO_ASPECT = 2400f / 514f;
+    private static final float STUDIOS_ASPECT = 2240f / 360f;
 
-    public static final int FRAMES = 79;
-    public static final int FPS = 25;
-    public static final int LOGO_IMAGE_WIDTH = 1200 * 4;
-    public static final int LOGO_IMAGE_HEIGHT = 257 * 4;
+    private static final Identifier[] FRAMES = new Identifier[FRAME_COUNT];
+    private static final Identifier STUDIOS = id("textures/gui/studios.png");
+    private static final Executor IMAGE_LOADER = Util.nonCriticalIoPool().forName("Animated Mojang Logo");
 
-    public static final int STUDIOS_IMAGE_WIDTH = 560 * 4;
-    public static final int STUDIOS_IMAGE_HEIGHT = 90 * 4;
-
-    public static void tickPreload() {
-        if (framesPreloaded) return;
-
-        Minecraft minecraft = Minecraft.getInstance();
-
-        int framesPerTick = 3;
-        for (int i = 0; i < framesPerTick && preloadIndex < FRAMES; i++) {
-            minecraft.getTextureManager().getTexture(frameLocation(preloadIndex));
-            preloadIndex++;
-        }
-
-        if (preloadIndex >= FRAMES) {
-            framesPreloaded = true;
-
-            AnimatedMojangLogoClient.LOGGER.info(
-                    "All {} Mojang logo frames have been preloaded",
-                    FRAMES
-            );
+    static {
+        for (int i = 0; i < FRAME_COUNT; i++) {
+            String number = Integer.toString(i + 1);
+            FRAMES[i] = id("textures/gui/frames/frame_" + "0".repeat(4 - number.length()) + number + ".png");
         }
     }
 
-    public static boolean areFramesPreloaded() {
-        return framesPreloaded;
+    private final Minecraft minecraft;
+    private final StreamingTexture logo;
+    private final StreamingTexture studios;
+    private final long holdMillis;
+    private final long startedAt;
+    private int requestedFrame = -1;
+    private boolean studiosRequested;
+    private boolean jinglePlayed;
+
+    public MojangAnimFrameManager(Minecraft minecraft, long now) {
+        this.minecraft = minecraft;
+        this.startedAt = now;
+        this.holdMillis = (long) (Mth.clamp(ModConfig.getHoldSeconds(), 0f, 5f) * 1000);
+        this.logo = new StreamingTexture(minecraft, id("loading_logo"));
+        this.studios = new StreamingTexture(minecraft, id("loading_studios"));
     }
 
-    private static Identifier frameLocation(int index) {
-        return Identifier.fromNamespaceAndPath(
-            AnimatedMojangLogoClient.MOD_ID,
-            "textures/gui/frames/frame_" + String.format("%04d", index + 1) + ".png"
-        );
-    }
+    public void render(GuiGraphicsExtractor graphics, long now, float overlayOpacity, boolean loading) {
+        long elapsed = now - startedAt;
+        long holdEnd = STUDIOS_FADE_START_MS + STUDIOS_FADE_MS + holdMillis;
+        float opacity = overlayOpacity * (1f - progress(elapsed - holdEnd, LOGO_FADE_OUT_MS));
+        if (loading && opacity > 0f) updateTextures(elapsed);
+        playJingle();
+        if (opacity <= 0f) return;
 
-    public static void start() {
-        if (hasStarted) return;
-
-        if (!framesPreloaded) {
-            AnimatedMojangLogoClient.LOGGER.warn("Tried to start Mojang animation before frames were preloaded");
-            return;
+        if (logo.isReady()) {
+            double scale = Math.min(graphics.guiWidth() * 0.75, graphics.guiHeight()) * 0.24;
+            int height = (int) scale;
+            int width = (int) (height * LOGO_ASPECT);
+            int x = graphics.guiWidth() / 2 - width / 2;
+            int y = (graphics.guiHeight() - 28) / 2 - height / 2;
+            int tint = ColorManager.applyAlpha(ColorManager.getLogo(), opacity * progress(elapsed, LOGO_FADE_IN_MS));
+            graphics.blit(RenderPipelines.GUI_TEXTURED, logo.location, x, y, 0, 0, width, height, width, height, tint);
         }
 
-        hasStarted = true;
-        float animDuration = (float) FRAMES / FPS; // seconds
-
-        timeline.channelDouble("opacity_logo")
-                .keyframe(0, 0)
-                .keyframe(FADE_IN, 1)
-                .bind(value -> opacityLogo = value.floatValue());
-
-        timeline.channelDouble("opacity_studios")
-                .keyframe(animDuration + 0.2f, 0)
-                .keyframe(animDuration + 0.6f, 1)
-                .keyframe(animDuration + 0.6f + ModConfig.getHoldSeconds(), 1)
-                .bind(value -> opacityStudios = value.floatValue());
-
-        timeline.channelDouble("frame_logo")
-                .keyframe(0, 0)
-                .keyframe(FADE_IN, 0)
-                .keyframe(animDuration, FRAMES - 1)
-                .bind(value -> frame = value.intValue());
-
-        timeline.onFinish(() -> {
-            hasFinished = true;
-            TimelessLibClient.scheduler().after(Duration.SECOND, client -> stop());
-        });
-        timeline.play();
-
-        AnimatedMojangLogoClient.LOGGER.info("Playing sound and starting Mojang logo animation");
-        Minecraft.getInstance().getSoundManager().play(
-                SimpleSoundInstance.forUI(ModSounds.STARTUP, 1.0f)
-        );
+        if (studios.isReady() && elapsed > STUDIOS_FADE_START_MS) {
+            int logoHeight = (int) (Math.min(graphics.guiWidth() * 0.75, graphics.guiHeight()) * 0.3);
+            int height = (int) (logoHeight * 0.3);
+            int width = (int) (height * STUDIOS_ASPECT);
+            int x = graphics.guiWidth() / 2 - width / 2;
+            int y = graphics.guiHeight() / 2 + logoHeight - logoHeight / 2 - 25;
+            int tint = ColorManager.applyAlpha(ColorManager.getStudios(),
+                    opacity * progress(elapsed - STUDIOS_FADE_START_MS, STUDIOS_FADE_MS));
+            graphics.blit(RenderPipelines.GUI_TEXTURED, studios.location, x, y, 0, 0, width, height, width, height, tint);
+        }
     }
 
-    public static void render(GuiGraphicsExtractor guiGraphics) {
-        renderLogo(guiGraphics);
-        renderStudios(guiGraphics);
-    }
+    private void updateTextures(long elapsed) {
+        int frame = (int) (progress(elapsed - LOGO_FADE_IN_MS, ANIMATION_MS - LOGO_FADE_IN_MS) * (FRAME_COUNT - 1));
+        if (requestedFrame <= frame && logo.uploadReady() && requestedFrame < FRAME_COUNT - 1) {
+            requestedFrame = Math.max(frame, requestedFrame + 1);
+            logo.request(FRAMES[requestedFrame]);
+        }
 
-    public static void renderStudios(GuiGraphicsExtractor guiGraphics) {
-        double logoScale = Math.min(guiGraphics.guiWidth() * 0.75, guiGraphics.guiHeight()) * 0.3;
-        int logoHeight = (int) logoScale;
-        int logoY = guiGraphics.guiHeight() / 2 - logoHeight / 2;
-
-        double studiosScale = logoHeight * 0.3;
-        float studiosAspect = (float) STUDIOS_IMAGE_WIDTH / STUDIOS_IMAGE_HEIGHT;
-        int studiosHeight = (int) studiosScale;
-        int studiosWidth = (int) (studiosHeight * studiosAspect);
-
-        int studiosX = guiGraphics.guiWidth() / 2 - studiosWidth / 2;
-        int studiosY = logoY + logoHeight - 25;
-
-        Identifier frameLocation = Identifier.fromNamespaceAndPath(AnimatedMojangLogoClient.MOD_ID, "textures/gui/studios.png");
-
-        Vector3f color = ColorManager.getColorVec(ColorManager.getStudios());
-        int tint = ARGB.color(Math.round(opacityStudios * 255f), Math.round(color.x * 255f), Math.round(color.y * 255f), Math.round(color.z * 255f));
-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, frameLocation, studiosX, studiosY, 0, 0, studiosWidth, studiosHeight, studiosWidth, studiosHeight, tint);
-    }
-
-    public static void renderLogo(GuiGraphicsExtractor guiGraphics) {
-        double logoScale = Math.min(guiGraphics.guiWidth() * 0.75, guiGraphics.guiHeight()) * 0.24;
-        float aspect = (float) LOGO_IMAGE_WIDTH / (float) LOGO_IMAGE_HEIGHT;
-        int renderHeight = (int) logoScale;
-        int renderWidth = (int) (renderHeight * aspect);
-
-        int x = guiGraphics.guiWidth() / 2 - renderWidth / 2;
-        int y = (guiGraphics.guiHeight() - 28) / 2 - renderHeight / 2;
-
-        Vector3f color = ColorManager.getColorVec(ColorManager.getLogo());
-        int tint = ARGB.color(Math.round(opacityLogo * 255f), Math.round(color.x * 255f), Math.round(color.y * 255f), Math.round(color.z * 255f));
-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, frameLocation(frame), x, y, 0, 0, renderWidth, renderHeight, renderWidth, renderHeight, tint);
-    }
-
-    public static void stop() {
-        if (!hasStarted) return;
-
-        timeline.stop();
-
-        hasStarted = false;
-        hasFinished = false;
-        opacityLogo = 0;
-        opacityStudios = 0;
-        frame = 0;
-        AnimatedMojangLogoClient.hasRunOnce = true;
-
-        Minecraft.getInstance().execute(() -> {
-            for (int i = 0; i < FRAMES; i++) {
-                Minecraft.getInstance().getTextureManager().release(frameLocation(i));
+        if (elapsed >= ANIMATION_MS) {
+            if (!studiosRequested) {
+                studios.request(STUDIOS);
+                studiosRequested = true;
             }
-            framesPreloaded = false;
-            preloadIndex = 0;
-        });
+            studios.uploadReady();
+        }
+    }
+
+    private void playJingle() {
+        if (!jinglePlayed && logo.isReady()
+                && minecraft.getSoundManager().getSoundEvent(ModSounds.STARTUP.location()) != null) {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.STARTUP, 1.0f));
+            jinglePlayed = true;
+        }
+    }
+
+    private static float progress(long elapsed, long duration) {
+        return Mth.clamp((float) elapsed / duration, 0f, 1f);
+    }
+
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(AnimatedMojangLogoClient.MOD_ID, path);
+    }
+
+    @Override
+    public void close() {
+        logo.close();
+        studios.close();
+    }
+
+    private static final class StreamingTexture implements AutoCloseable {
+        private final TextureManager textures;
+        private final ResourceManager resources;
+        private final Identifier location;
+        private FrameTexture texture;
+        private CompletableFuture<TextureContents> pending;
+
+        private StreamingTexture(Minecraft minecraft, Identifier location) {
+            this.textures = minecraft.getTextureManager();
+            this.resources = minecraft.getResourceManager();
+            this.location = location;
+        }
+
+        private void request(Identifier source) {
+            pending = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return TextureContents.load(resources, source);
+                } catch (IOException | RuntimeException e) {
+                    AnimatedMojangLogoClient.LOGGER.warn("Could not load Mojang logo texture {}", source, e);
+                    return null;
+                }
+            }, IMAGE_LOADER);
+        }
+
+        // Only touch the GPU after decoding has finished. Keep drawing the last frame in the meantime.
+        private boolean uploadReady() {
+            if (pending == null) return true;
+            if (!pending.isDone()) return false;
+
+            TextureContents contents = pending.getNow(null);
+            pending = null;
+            if (contents == null) return true;
+
+            NativeImage image = contents.image();
+            if (texture == null || texture.getPixels().getWidth() != image.getWidth()
+                    || texture.getPixels().getHeight() != image.getHeight()) {
+                texture = new FrameTexture(location, image);
+                textures.register(location, texture);
+            } else {
+                texture.setPixels(image);
+                texture.upload();
+            }
+            texture.setSampling(contents);
+            return true;
+        }
+
+        private boolean isReady() {
+            return texture != null;
+        }
+
+        @Override
+        public void close() {
+            if (pending != null) {
+                pending.thenAccept(contents -> {
+                    if (contents != null) contents.close();
+                });
+                pending = null;
+            }
+            if (texture != null) {
+                textures.release(location);
+                texture = null;
+            }
+        }
+    }
+
+    private static final class FrameTexture extends DynamicTexture {
+        private FrameTexture(Identifier location, NativeImage image) {
+            super(location::toString, image);
+        }
+
+        private void setSampling(TextureContents contents) {
+            FilterMode filter = contents.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
+            SamplerCache cache = RenderSystem.getSamplerCache();
+            sampler = contents.clamp() ? cache.getClampToEdge(filter) : cache.getRepeat(filter);
+        }
     }
 }

@@ -11,7 +11,7 @@
   "config.animated-mojang-logo.only_play_once": "Slechts één keer afspelen",
   "config.animated-mojang-logo.only_play_once.desc": "Als ingeschakeld speelt de animatie alleen bij het starten van het spel.",
   "config.animated-mojang-logo.hold_seconds": "Weergavetijd",
-  "config.animated-mojang-logo.hold_seconds.desc": "Hoe lang het logo zichtbaar blijft voordat het hoofdmenu verschijnt.",
+  "config.animated-mojang-logo.hold_seconds.desc": "Hoe lang het volledige logo zichtbaar blijft terwijl het spel wordt geladen.",
   "config.animated-mojang-logo.background": "Achtergrond",
   "config.animated-mojang-logo.bar": "Voortgangsbalk",
   "config.animated-mojang-logo.bar_background": "Balkachtergrond",

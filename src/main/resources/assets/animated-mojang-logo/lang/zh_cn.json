@@ -11,7 +11,7 @@
   "config.animated-mojang-logo.only_play_once": "仅播放一次",
   "config.animated-mojang-logo.only_play_once.desc": "启用后，动画仅在游戏启动时播放一次。",
   "config.animated-mojang-logo.hold_seconds": "停留秒数",
-  "config.animated-mojang-logo.hold_seconds.desc": "徽标在进入主菜单前在屏幕上停留的时间。",
+  "config.animated-mojang-logo.hold_seconds.desc": "游戏加载期间，完整标志保持可见的时长。",
   "config.animated-mojang-logo.background": "背景",
   "config.animated-mojang-logo.bar": "进度条",
   "config.animated-mojang-logo.bar_background": "进度条背景",

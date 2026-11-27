@@ -11,7 +11,7 @@
   "config.animated-mojang-logo.only_play_once": "Reproduzir Apenas Uma Vez",
   "config.animated-mojang-logo.only_play_once.desc": "Se ativado, a animação será reproduzida apenas uma vez ao iniciar o jogo.",
   "config.animated-mojang-logo.hold_seconds": "Segundos de Exibição",
-  "config.animated-mojang-logo.hold_seconds.desc": "Por quanto tempo o logo permanece na tela antes de ir para o menu principal.",
+  "config.animated-mojang-logo.hold_seconds.desc": "Por quanto tempo o logotipo completo continua visível enquanto o jogo carrega.",
   "config.animated-mojang-logo.background": "Fundo",
   "config.animated-mojang-logo.bar": "Barra de Progresso",
   "config.animated-mojang-logo.bar_background": "Fundo da Barra",

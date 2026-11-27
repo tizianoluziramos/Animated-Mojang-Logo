@@ -11,7 +11,7 @@
   "config.animated-mojang-logo.only_play_once": "한 번만 재생",
   "config.animated-mojang-logo.only_play_once.desc": "활성화되면 게임 시작 시 애니메이션이 한 번만 재생됩니다.",
   "config.animated-mojang-logo.hold_seconds": "표시 시간(초)",
-  "config.animated-mojang-logo.hold_seconds.desc": "메인 메뉴로 전환되기 전에 로고가 화면에 표시되는 시간.",
+  "config.animated-mojang-logo.hold_seconds.desc": "게임을 불러오는 동안 완성된 로고를 표시하는 시간.",
   "config.animated-mojang-logo.background": "배경",
   "config.animated-mojang-logo.bar": "진행 바",
   "config.animated-mojang-logo.bar_background": "바 배경",

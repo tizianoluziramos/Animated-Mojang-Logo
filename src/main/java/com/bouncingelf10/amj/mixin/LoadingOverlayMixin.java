@@ -2,98 +2,82 @@ package com.bouncingelf10.amj.mixin;
 
 import com.bouncingelf10.amj.AnimatedMojangLogoClient;
 import com.bouncingelf10.amj.config.ModConfig;
+import com.bouncingelf10.amj.internal.AnimatedLoadingOverlay;
 import com.bouncingelf10.amj.internal.ColorManager;
 import com.bouncingelf10.amj.internal.MojangAnimFrameManager;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LoadingOverlay.class)
-public class LoadingOverlayMixin {
+public class LoadingOverlayMixin implements AnimatedLoadingOverlay {
+
+	@Unique
+	private static final long AMJ_FADE_OUT_MS = 150;
+
+	@Unique
+	private MojangAnimFrameManager amj$animation;
+
+	@Inject(method = "isReadyToFadeOut", at = @At("HEAD"), cancellable = true)
+	private void amj$skipFadeInDelay(CallbackInfoReturnable<Boolean> cir) {
+		if (amj$enabled()) cir.setReturnValue(true);
+	}
 
 	@Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
-	private void onExtractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
+	private void amj$extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta,
 			CallbackInfo ci) {
-		if (!ModConfig.isEnabled())
-			return;
-		if (AnimatedMojangLogoClient.hasRunOnce && ModConfig.shouldOnlyPlayOnce())
-			return;
+		if (!amj$enabled()) return;
 		ci.cancel();
 
 		LoadingOverlayAccessor self = (LoadingOverlayAccessor) this;
-		long now = net.minecraft.util.Util.getMillis();
-
-		tickFadeIn(self, now);
-		smoothProgress(self);
-		MojangAnimFrameManager.tickPreload();
-
-		float fadeOut = getFadeOutProgress(self, now);
-		float fadeIn = getFadeInProgress(self, now);
-
-		if (!MojangAnimFrameManager.hasFinished && self.getFadeOutStart() != -1L) {
-			fadeOut = 0.0F;
-		}
-
-		if (fadeOut >= 1.0F) {
+		long now = Util.getMillis();
+		long fadeOutStart = self.getFadeOutStart();
+		boolean loading = fadeOutStart == -1L;
+		float opacity = 1f;
+		if (loading) {
+			if (amj$animation == null) amj$animation = new MojangAnimFrameManager(self.getMinecraft(), now);
+			smoothProgress(self);
+		} else {
+			long elapsed = now - fadeOutStart;
 			if (self.getMinecraft().gui.screen() != null) {
 				self.getMinecraft().gui.screen().extractRenderStateWithTooltipAndSubtitles(graphics, 0, 0, delta);
 			} else {
 				self.getMinecraft().gui.hud.extractDeferredSubtitles();
 			}
-			graphics.nextStratum();
-
-			int alpha = Mth.ceil((1.0F - Mth.clamp(fadeOut - 1.0F, 0.0F, 1.0F)) * 255.0F);
-			int bg = (ColorManager.getBackground() & 0x00FFFFFF) | (alpha << 24);
-			graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), bg);
-
-			if (fadeOut >= 2.0F) {
-				removeOverlay(self);
+			if (elapsed >= AMJ_FADE_OUT_MS) {
+				AnimatedMojangLogoClient.hasRunOnce = true;
+				self.getMinecraft().gui.setOverlay(null);
+				return;
 			}
-			return;
+			graphics.nextStratum();
+			opacity = 1f - (float) elapsed / AMJ_FADE_OUT_MS;
 		}
 
-		graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), ColorManager.getBackground());
-		renderProgressBar(graphics, self, fadeOut);
+		graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(),
+				ColorManager.applyAlpha(ColorManager.getBackground(), opacity));
+		if (amj$animation != null) amj$animation.render(graphics, now, opacity, loading);
+		renderProgressBar(graphics, opacity, loading ? self.getCurrentProgress() : 1f);
+	}
 
-		if (AnimatedMojangLogoClient.isInit
-				&& self.getReload().isDone()
-				&& MojangAnimFrameManager.areFramesPreloaded()) {
-			renderMojangAnim(graphics);
+	@Unique
+	private boolean amj$enabled() {
+		return AnimatedMojangLogoClient.isInit && ModConfig.isEnabled()
+				&& !(AnimatedMojangLogoClient.hasRunOnce && ModConfig.shouldOnlyPlayOnce());
+	}
+
+	@Override
+	public void amj$onRemoved() {
+		if (amj$animation != null) {
+			amj$animation.close();
+			amj$animation = null;
 		}
-	}
-
-	@Unique
-	private boolean isReadyToFadeOut(LoadingOverlayAccessor self, long now) {
-		return !self.getFadeIn() || (self.getFadeInStart() > -1L && now - self.getFadeInStart() >= 1000L);
-	}
-
-	@Unique
-	private void renderMojangAnim(GuiGraphicsExtractor graphics) {
-		if (!MojangAnimFrameManager.hasStarted) {
-			MojangAnimFrameManager.start();
-		}
-		MojangAnimFrameManager.render(graphics);
-	}
-
-	@Unique
-	private void tickFadeIn(LoadingOverlayAccessor self, long now) {
-		if (self.getFadeIn() && self.getFadeInStart() == -1L)
-			self.setFadeInStart(now);
-	}
-
-	@Unique
-	private float getFadeOutProgress(LoadingOverlayAccessor self, long now) {
-		return self.getFadeOutStart() > -1L ? (float) (now - self.getFadeOutStart()) / 1000.0F : -1.0F;
-	}
-
-	@Unique
-	private float getFadeInProgress(LoadingOverlayAccessor self, long now) {
-		return self.getFadeInStart() > -1L ? (float) (now - self.getFadeInStart()) / 500.0F : -1.0F;
 	}
 
 	@Unique
@@ -103,21 +87,17 @@ public class LoadingOverlayMixin {
 	}
 
 	@Unique
-	private void renderProgressBar(GuiGraphicsExtractor graphics, LoadingOverlayAccessor self, float fadeOut) {
-		if (fadeOut >= 1.0F)
-			return;
-
+	private void renderProgressBar(GuiGraphicsExtractor graphics, float alpha, float progress) {
 		int w = graphics.guiWidth();
 		int h = graphics.guiHeight();
 		int centerX = w / 2;
 		int barHalfWidth = (int) (Math.min(w * 0.75, h) * 0.25 * 4.0 * 0.5);
 		int barY = (int) (h * 0.8325);
-		float alpha = 1.0F - Mth.clamp(fadeOut, 0.0F, 1.0F);
 
 		drawProgressBar(graphics,
 				centerX - barHalfWidth, barY - 5,
 				centerX + barHalfWidth, barY + 5,
-				alpha, self.getCurrentProgress());
+				alpha, progress);
 	}
 
 	@Unique
@@ -135,16 +115,5 @@ public class LoadingOverlayMixin {
 		graphics.fill(x2 - 1, y1, x2, y2, borderColor);
 		graphics.fill(x1 + 1, y1 + 1, x2 - 1, y2 - 1, backgroundColor);
 		graphics.fill(x1 + 2, y1 + 2, x1 + 2 + filled, y2 - 2, barColor);
-	}
-
-	@Unique
-	private void removeOverlay(LoadingOverlayAccessor self) {
-		self.getMinecraft().gui.setOverlay(null);
-	}
-
-	@Unique
-	private boolean canFinish(LoadingOverlayAccessor self, float fadeIn) {
-		return self.getFadeOutStart() == -1L && self.getReload().isDone() && MojangAnimFrameManager.hasFinished
-				&& (!self.getFadeIn() || fadeIn >= 2.0F);
 	}
 }

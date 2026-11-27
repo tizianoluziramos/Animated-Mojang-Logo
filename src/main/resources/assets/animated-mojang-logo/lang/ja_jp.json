@@ -11,7 +11,7 @@
   "config.animated-mojang-logo.only_play_once": "一度だけ再生",
   "config.animated-mojang-logo.only_play_once.desc": "有効にすると、アニメーションはゲーム起動時に一度だけ再生されます。",
   "config.animated-mojang-logo.hold_seconds": "表示秒数",
-  "config.animated-mojang-logo.hold_seconds.desc": "メインメニューに移行するまでロゴが画面に表示される時間。",
+  "config.animated-mojang-logo.hold_seconds.desc": "ゲームの読み込み中に完成したロゴを表示し続ける時間。",
   "config.animated-mojang-logo.background": "背景",
   "config.animated-mojang-logo.bar": "プログレスバー",
   "config.animated-mojang-logo.bar_background": "バー背景",

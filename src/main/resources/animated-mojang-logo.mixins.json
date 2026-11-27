@@ -9,6 +9,7 @@
 		"requireAnnotations": true
 	},
 	"client": [
+		"GuiMixin",
 		"LoadingOverlayAccessor",
 		"LoadingOverlayMixin",
 		"MusicManagerMixin"

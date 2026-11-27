@@ -11,7 +11,7 @@
   "config.animated-mojang-logo.only_play_once": "Přehrát pouze jednou",
   "config.animated-mojang-logo.only_play_once.desc": "Pokud je povoleno, animace se přehraje pouze jednou při spuštění hry.",
   "config.animated-mojang-logo.hold_seconds": "Doba zobrazení (sek.)",
-  "config.animated-mojang-logo.hold_seconds.desc": "Jak dlouho logo zůstane na obrazovce před přechodem do hlavního menu.",
+  "config.animated-mojang-logo.hold_seconds.desc": "Jak dlouho zůstane dokončené logo viditelné během načítání.",
   "config.animated-mojang-logo.background": "Pozadí",
   "config.animated-mojang-logo.bar": "Panel průběhu",
   "config.animated-mojang-logo.bar_background": "Pozadí panelu",
